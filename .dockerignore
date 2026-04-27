@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.git/
+.gitignore
+*.md
+!requirements.txt
+images/
+website/
+docs-minimind/
+out/
+checkpoints/
+minimind-3/
+*.pth
+.vscode/
+.idea/

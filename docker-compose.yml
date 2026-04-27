@@ -1,0 +1,126 @@
+services:
+  # GPU 训练服务
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: minimind:latest
+    container_name: minimind-train
+    volumes:
+      - ./dataset:/app/dataset
+      - ./out:/app/out
+      - ./checkpoints:/app/checkpoints
+      - /mnt/data0/nanlab/Datasets/minimind_dataset:/data/minimind_dataset
+    working_dir: /app/trainer
+    command: python train_pretrain.py
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    shm_size: '16g'
+    ipc: host
+    profiles:
+      - train
+
+  # SFT 微调服务
+  sft:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: minimind:latest
+    container_name: minimind-sft
+    volumes:
+      - ./dataset:/app/dataset
+      - ./out:/app/out
+      - ./checkpoints:/app/checkpoints
+      - /mnt/data0/nanlab/Datasets/minimind_dataset:/data/minimind_dataset
+    working_dir: /app/trainer
+    command: python train_full_sft.py
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    shm_size: '16g'
+    ipc: host
+    profiles:
+      - sft
+
+  # CLI 推理服务
+  eval:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: minimind:latest
+    container_name: minimind-eval
+    volumes:
+      - ./out:/app/out
+      - ./minimind-3:/app/minimind-3
+      - ./model:/app/model
+    command: python eval_llm.py --load_from ./model --weight full_sft
+    stdin_open: true
+    tty: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - eval
+
+  # OpenAI 兼容 API 服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: minimind:latest
+    container_name: minimind-api
+    volumes:
+      - ./out:/app/out
+      - ./minimind-3:/app/minimind-3
+      - ./model:/app/model
+    working_dir: /app/scripts
+    command: python serve_openai_api.py --load_from ../model --weight full_sft
+    ports:
+      - "8998:8998"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - api
+
+  # Streamlit WebUI 服务
+  webui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: minimind:latest
+    container_name: minimind-webui
+    volumes:
+      - ./out:/app/out
+      - ./minimind-3:/app/minimind-3
+      - ./model:/app/model
+    working_dir: /app/scripts
+    command: streamlit run web_demo.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - webui
